@@ -59,11 +59,16 @@ async function fetchData() {
     body: JSON.stringify({ query: q, variables: { login: CFG.login, y: yearStart.toISOString(), m: monthAgo.toISOString(), to: now.toISOString() } }),
   });
   const json = await res.json();
-  if (!json.data?.user) { console.error('GraphQL failed, using fallback:', JSON.stringify(json.errors || json)); return mock(now); }
+  if (!json.data?.user) { console.error('GraphQL failed, using REST:', JSON.stringify(json.errors || json)); return restFallback(now); }
   const u = json.data.user;
   const repos = u.repositories.nodes;
   const days = u.month.contributionCalendar.weeks.flatMap(w => w.contributionDays)
     .filter(d => new Date(d.date) >= new Date(monthAgo.toISOString().slice(0, 10)));
+  // GraphQL's calendar hides restricted (private) activity, so it reads a couple
+  // lower than what github.com shows on the profile. Prefer the public calendar
+  // scrape when it works: the number on the card then matches the number on the
+  // profile. GraphQL stays the fallback.
+  const scraped = await scrapeCalendar(now);
   return {
     preview: false,
     updated: now,
@@ -73,9 +78,9 @@ async function fetchData() {
     lastPush: repos.map(r => r.pushedAt).filter(Boolean).sort().pop() ?? null,
     // the calendar counts commits + PRs + issues + reviews; totalCommitContributions
     // counts commits only and reads *lower* than the 30-day panel → use the calendar
-    commits: u.year.contributionCalendar.weeks.flatMap(w => w.contributionDays).reduce((s, d) => s + d.contributionCount, 0),
+    commits: scraped?.yearContribs ?? u.year.contributionCalendar.weeks.flatMap(w => w.contributionDays).reduce((s, d) => s + d.contributionCount, 0),
     mergedPRs: u.pullRequests.totalCount,
-    days: days.map(d => d.contributionCount),
+    days: scraped?.last30?.length === 30 ? scraped.last30 : days.map(d => d.contributionCount),
     projects: CFG.projects.map(p => {
       const r = repos.find(x => x.name === p.repo);
       return { ...p, stars: r?.stargazerCount ?? 0, pushed: r?.pushedAt ?? null, lang: r?.primaryLanguage?.name ?? p.lang, color: r?.primaryLanguage?.color };
@@ -85,18 +90,13 @@ async function fetchData() {
 // Token-free path: public REST API + the public contribution calendar.
 // Real numbers without a PAT (unauthenticated, 60 req/h). In Actions
 // GITHUB_TOKEN exists, so the GraphQL path above is what normally runs.
-async function restFallback(now) {
-  const H = { 'User-Agent': 'profile-card', Accept: 'application/vnd.github+json' };
+// The public contribution calendar, scraped from the profile page. It is the
+// same data github.com draws, so the card agrees with the profile itself.
+async function scrapeCalendar(now) {
   try {
-    const [user, repos, prSearch, html] = await Promise.all([
-      fetch(`https://api.github.com/users/${CFG.login}`, { headers: H }).then(r => r.json()),
-      fetch(`https://api.github.com/users/${CFG.login}/repos?per_page=100&sort=updated`, { headers: H }).then(r => r.json()),
-      fetch(`https://api.github.com/search/issues?q=author%3A${CFG.login}+type%3Apr+is%3Amerged&per_page=1`, { headers: H }).then(r => r.json()),
-      fetch(`https://github.com/users/${CFG.login}/contributions`, {
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      }).then(r => r.text()),
-    ]);
-    if (!Array.isArray(repos) || !user || !user.login) throw new Error('unexpected REST payload');
+    const html = await fetch(`https://github.com/users/${CFG.login}/contributions`, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+    }).then(r => r.text());
     const dates = [...html.matchAll(/data-date="(\d{4}-\d{2}-\d{2})"/g)].map(m => m[1]);
     const tips = [...html.matchAll(/<tool-tip[^>]*>\s*([^<]*)<\/tool-tip>/g)].map(m => m[1]);
     const counts = tips.map(t => {
@@ -106,11 +106,31 @@ async function restFallback(now) {
     const byDate = new Map();
     for (let i = 0; i < Math.min(dates.length, counts.length); i++) byDate.set(dates[i], counts[i]);
     const days = [...byDate.keys()].sort();
+    if (!days.length) return null;
     const year = String(now.getUTCFullYear());
-    const yearContribs = days.filter(d => d.startsWith(year)).reduce((s, d) => s + byDate.get(d), 0);
-    const last30 = days.slice(-30).map(d => byDate.get(d));
+    return {
+      yearContribs: days.filter(d => d.startsWith(year)).reduce((s, d) => s + byDate.get(d), 0),
+      last30: days.slice(-30).map(d => byDate.get(d)),
+    };
+  } catch (e) {
+    console.error('calendar scrape failed:', e.message);
+    return null;
+  }
+}
+async function restFallback(now) {
+  const H = { 'User-Agent': 'profile-card', Accept: 'application/vnd.github+json' };
+  try {
+    const [user, repos, prSearch, cal] = await Promise.all([
+      fetch(`https://api.github.com/users/${CFG.login}`, { headers: H }).then(r => r.json()),
+      fetch(`https://api.github.com/users/${CFG.login}/repos?per_page=100&sort=updated`, { headers: H }).then(r => r.json()),
+      fetch(`https://api.github.com/search/issues?q=author%3A${CFG.login}+type%3Apr+is%3Amerged&per_page=1`, { headers: H }).then(r => r.json()),
+      scrapeCalendar(now),
+    ]);
+    if (!Array.isArray(repos) || !user || !user.login) throw new Error('unexpected REST payload');
+    const yearContribs = cal ? cal.yearContribs : 0;
+    const last30 = cal ? cal.last30 : [];
     const langColor = l => ({ TypeScript: '#3178c6', Python: '#3572A5', HTML: '#e34c26', JavaScript: '#f1e05a' })[l] || null;
-    console.error(`REST fallback: ${repos.length} repos, ${days.length} calendar days, ${yearContribs} contributions in ${year}`);
+    console.error(`REST fallback: ${repos.length} repos, ${yearContribs} contributions in ${now.getUTCFullYear()}`);
     return {
       preview: false,
       updated: now,

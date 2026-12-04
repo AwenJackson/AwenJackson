@@ -29,7 +29,7 @@ jobs:
         env:
           # enables the GraphQL path; without it the generator falls back to
           # the public REST API + contribution calendar (still real numbers)
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/profile/generate.mjs dist
 
       - name: Publish to output branch
@@ -38,4 +38,4 @@ jobs:
           target_branch: output
           build_dir: dist
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
