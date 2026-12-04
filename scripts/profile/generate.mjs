@@ -34,7 +34,7 @@ const CFG = {
     { repo: 'zcode-context', desc: 'Token, cost & cache-hit insight', lang: 'JavaScript' },
   ],
   // only used when both the GraphQL and the REST path fail
-  fallback: { stars: 4, repoCount: 10, commits: 41, prs: 10 },
+  fallback: { stars: 4, repoCount: 6, commits: 42, prs: 10 },
 };
 
 // ───────────────────────── data ─────────────────────────
@@ -49,7 +49,7 @@ async function fetchData() {
       repositories(ownerAffiliations:OWNER,isFork:false,first:100,orderBy:{field:STARGAZERS,direction:DESC}){
         totalCount
         nodes{ name description stargazerCount pushedAt primaryLanguage{ name color } } }
-      year: contributionsCollection(from:$y,to:$to){ totalCommitContributions restrictedContributionsCount }
+      year: contributionsCollection(from:$y,to:$to){ contributionCalendar{ weeks{ contributionDays{ date contributionCount } } } }
       month: contributionsCollection(from:$m,to:$to){ contributionCalendar{ weeks{ contributionDays{ date contributionCount } } } }
       pullRequests(states:MERGED){ totalCount }
     } }`;
@@ -68,9 +68,12 @@ async function fetchData() {
     preview: false,
     updated: now,
     stars: repos.reduce((s, r) => s + r.stargazerCount, 0),
-    repoCount: u.repositories.totalCount,
+    // the profile repo itself is not a "plugin" — don't count it
+    repoCount: repos.filter(r => r.name.toLowerCase() !== CFG.login.toLowerCase()).length,
     lastPush: repos.map(r => r.pushedAt).filter(Boolean).sort().pop() ?? null,
-    commits: u.year.totalCommitContributions + u.year.restrictedContributionsCount,
+    // the calendar counts commits + PRs + issues + reviews; totalCommitContributions
+    // counts commits only and reads *lower* than the 30-day panel → use the calendar
+    commits: u.year.contributionCalendar.weeks.flatMap(w => w.contributionDays).reduce((s, d) => s + d.contributionCount, 0),
     mergedPRs: u.pullRequests.totalCount,
     days: days.map(d => d.contributionCount),
     projects: CFG.projects.map(p => {
@@ -112,7 +115,7 @@ async function restFallback(now) {
       preview: false,
       updated: now,
       stars: repos.reduce((s, r) => s + r.stargazers_count, 0),
-      repoCount: repos.filter(r => !r.fork).length,
+      repoCount: repos.filter(r => !r.fork && r.name.toLowerCase() !== CFG.login.toLowerCase()).length,
       lastPush: repos.map(r => r.pushed_at).filter(Boolean).sort().pop() ?? null,
       commits: yearContribs,
       mergedPRs: prSearch.total_count || 0,
