@@ -1,0 +1,41 @@
+name: Profile card
+
+on:
+  schedule:
+    - cron: "0 0 * * *" # rebuild daily so the numbers stay current
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "dist/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Render profile.svg + profile-light.svg
+        env:
+          # enables the GraphQL path; without it the generator falls back to
+          # the public REST API + contribution calendar (still real numbers)
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/profile/generate.mjs dist
+
+      - name: Publish to output branch
+        uses: crazy-max/ghaction-github-pages@v3.1.0
+        with:
+          target_branch: output
+          build_dir: dist
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
