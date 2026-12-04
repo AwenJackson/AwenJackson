@@ -6,14 +6,8 @@
 <p align="center">
   <a href="https://github.com/AwenJackson?tab=repositories"><img alt="public repos" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fapi.github.com%2Fusers%2FAwenJackson&query=%24.public_repos&label=public%20repos&color=0f172a&labelColor=38bdf8&style=flat-square"></a>
   <a href="https://github.com/AwenJackson?tab=repositories"><img alt="dsh plugins" src="https://img.shields.io/badge/dsh-plugins-0f172a?labelColor=818cf8&style=flat-square"></a>
+  <a href="https://www.jackson-miracle.com.cn"><img alt="主站" src="https://img.shields.io/badge/%E4%B8%BB%E7%AB%99-jackson--miracle.com.cn-0f172a?labelColor=a78bfa&style=flat-square"></a>
   <a href="mailto:jacksom-miracle@outlook.com"><img alt="email" src="https://img.shields.io/badge/email-say%20hi-0f172a?labelColor=fbbf24&style=flat-square"></a>
-</p>
-
-<p align="center">
-  <a href="https://www.xiaohongshu.com/user/profile/632569e9000000002303ff48"><img alt="xiaohongshu" src="https://img.shields.io/badge/%E5%B0%8F%E7%BA%A2%E4%B9%A6-jackson-0f172a?labelColor=ff2442&style=flat-square"></a>
-  <a href="https://www.jackson-miracle.com.cn"><img alt="website" src="https://img.shields.io/badge/%E5%AE%98%E7%BD%91-jackson--miracle.com.cn-0f172a?labelColor=a78bfa&style=flat-square"></a>
-  <a href="https://omnicli.netlify.app"><img alt="OmniCLI" src="https://img.shields.io/badge/OmniCLI-omnicli.netlify.app-0f172a?labelColor=34d399&style=flat-square"></a>
-  <a href="https://queryengine-docs.netlify.app"><img alt="QueryEngine" src="https://img.shields.io/badge/QueryEngine-docs-0f172a?labelColor=38bdf8&style=flat-square"></a>
 </p>
 
 ---
